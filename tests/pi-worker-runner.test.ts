@@ -105,6 +105,7 @@ test("buildPiArgs emits mode, session, and extension flags without model or trus
     sessionId: "abc",
     extensionPaths: ["/ext/a.ts", "/ext/b.ts"],
     exclusiveExtensions: true,
+    rpcDialogs: true,
   });
   expect(args).toEqual([
     "--mode",
@@ -118,6 +119,7 @@ test("buildPiArgs emits mode, session, and extension flags without model or trus
     "/ext/a.ts",
     "--extension",
     "/ext/b.ts",
+    "--rpc-dialogs",
   ]);
   for (const forbidden of [
     "--model",

@@ -20,6 +20,7 @@ import {
   type TurnResult,
   type TurnStartSource,
   type WorkerEvents,
+  TaskOperationError,
   errorText,
   validateDialogResponse,
 } from "./domain.js";
@@ -28,24 +29,16 @@ import {
   type PiRunnerOptions,
 } from "./pi-worker-runner.js";
 
-export class TaskOperationError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = "TaskOperationError";
-  }
-}
-
 export interface TaskManagerOptions {
   maxWorkers?: number;
   runnerFactory?: PiWorkerFactory;
   piExecutable?: string;
   extensionPaths?: string[];
   exclusiveExtensions?: boolean;
+  rpcDialogs?: boolean;
   commandTimeoutMs?: number;
   stopSettleTimeoutMs?: number;
+  onWorkerStderr?: (taskId: TaskId, line: string) => void;
 }
 
 const DEFAULT_MAX_WORKERS = 4;
@@ -118,6 +111,7 @@ export class TaskManager {
   private readonly maxWorkers: number;
   private readonly runnerFactory: PiWorkerFactory;
   private readonly stopSettleTimeoutMs: number;
+  private readonly onWorkerStderr?: (taskId: TaskId, line: string) => void;
   private readonly tasks = new Map<TaskId, TaskRecord>();
   private readonly locks = new Map<TaskId, Promise<void>>();
   private readonly waiters = new Map<TaskId, Set<() => void>>();
@@ -132,11 +126,13 @@ export class TaskManager {
       executable: options.piExecutable,
       extensionPaths: options.extensionPaths,
       exclusiveExtensions: options.exclusiveExtensions,
+      rpcDialogs: options.rpcDialogs,
       commandTimeoutMs: options.commandTimeoutMs,
     };
     this.runnerFactory =
       options.runnerFactory ?? createPiWorkerFactory(runnerOptions);
     this.stopSettleTimeoutMs = options.stopSettleTimeoutMs ?? 5_000;
+    this.onWorkerStderr = options.onWorkerStderr;
   }
 
   subscribe(listener: (event: TaskLifecycleEvent) => void): () => void {
@@ -313,6 +309,7 @@ export class TaskManager {
         this.liveCount -= 1;
         this.drainQueue();
       }
+      this.notifyQueuedWaiters();
       if (record.closing) await record.closing.catch(() => undefined);
       if (record.sessionDir) {
         await rm(record.sessionDir, { recursive: true, force: true }).catch(
@@ -338,15 +335,21 @@ export class TaskManager {
     if (!record) return undefined;
     const seconds = Math.min(Math.max(waitSeconds, 0), MAX_WAIT_SECONDS);
     if (seconds > 0) {
-      await new Promise<void>((resolve) => {
-        const wake = () => {
-          clearTimeout(timer);
-          this.removeWaiter(taskId, wake);
-          resolve();
-        };
-        const timer = setTimeout(wake, seconds * 1000);
-        this.addWaiter(taskId, wake);
-      });
+      const initial = this.waitSignature(record);
+      const deadline = Date.now() + seconds * 1000;
+      while (Date.now() < deadline) {
+        const current = this.tasks.get(taskId);
+        if (!current || this.waitSignature(current) !== initial) break;
+        await new Promise<void>((resolve) => {
+          const wake = () => {
+            clearTimeout(timer);
+            this.removeWaiter(taskId, wake);
+            resolve();
+          };
+          const timer = setTimeout(wake, deadline - Date.now());
+          this.addWaiter(taskId, wake);
+        });
+      }
     }
     const current = this.tasks.get(taskId);
     return current ? this.snapshot(current) : undefined;
@@ -531,6 +534,11 @@ export class TaskManager {
       }
     });
     this.drainQueue();
+    this.notifyQueuedWaiters();
+  }
+
+  private notifyQueuedWaiters(): void {
+    for (const id of this.queue) this.notifyWaiters(id);
   }
 
   private async cancelDialogs(
@@ -638,7 +646,18 @@ export class TaskManager {
           this.touch(record);
         }),
       onFailed: (reason) => whenLive(() => this.failRecord(record, reason)),
+      onStderr: (line) => this.onWorkerStderr?.(taskId, line),
     };
+  }
+
+  private waitSignature(record: TaskRecord): string {
+    return JSON.stringify([
+      stateOf(record),
+      record.phase === "queued" ? this.queue.indexOf(record.id) : null,
+      [...record.pendingDialogs.keys()],
+      record.lastTurn ? record.lastTurn.finishedAt : null,
+      record.error,
+    ]);
   }
 
   private snapshot(record: TaskRecord): TaskStatus {
