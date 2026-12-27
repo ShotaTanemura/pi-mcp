@@ -1,0 +1,23 @@
+{
+  "name": "pi-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local MCP server that delegates tasks to Pi coding agent workers (core runtime).",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "format": "prettier --write src tests",
+    "check": "bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.4",
+    "@types/node": "^24.10.9",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3"
+  }
+}
