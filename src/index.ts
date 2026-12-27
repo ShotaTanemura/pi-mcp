@@ -11,5 +11,5 @@ export {
   PiWorkerRunner,
 } from "./pi-worker-runner.js";
 export type { PiRunnerOptions } from "./pi-worker-runner.js";
-export { TaskManager, TaskOperationError } from "./task-manager.js";
+export { TaskManager } from "./task-manager.js";
 export type { TaskManagerOptions } from "./task-manager.js";

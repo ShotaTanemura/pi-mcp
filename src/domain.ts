@@ -1,5 +1,15 @@
 export type TaskId = string;
 
+export class TaskOperationError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "TaskOperationError";
+  }
+}
+
 export type DialogMethod = "select" | "confirm" | "input" | "editor";
 
 export const DIALOG_METHODS: readonly DialogMethod[] = [
@@ -97,7 +107,9 @@ export interface TaskStatus {
   error?: string;
 }
 
-export type MessageDelivery = "steer" | "follow_up";
+export const MESSAGE_DELIVERIES = ["steer", "follow_up"] as const;
+
+export type MessageDelivery = (typeof MESSAGE_DELIVERIES)[number];
 
 export type Disposition = "started" | "queued" | "handled";
 

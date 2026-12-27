@@ -938,6 +938,43 @@ test("dialog cancellation events carry stop, response, and close reasons", async
   expect(reasons).toEqual(["stop", "response", "close"]);
 });
 
+test("getTask wait ignores tool activity changes", async () => {
+  const { id, fake } = await startRunning("one");
+  const started = Date.now();
+  const waiting = tm.getTask(id, 0.2);
+  await sleep(20);
+  fake.tools(["bash"]);
+  const current = await waiting;
+  expect(Date.now() - started).toBeGreaterThanOrEqual(180);
+  expect(current?.activeTools).toEqual(["bash"]);
+});
+
+test("closing a running task wakes queued waiters when their position moves", async () => {
+  const workers: FakeWorker[] = [];
+  const factory: PiWorkerFactory = (options) => {
+    const worker = new FakeWorker(options.events);
+    workers.push(worker);
+    return worker;
+  };
+  const manager = new TaskManager({ maxWorkers: 1, runnerFactory: factory });
+  try {
+    const first = manager.startTask({ prompt: "one" }).id;
+    await until(() => workers[0]?.promptCalls.length === 1, 3000, "prompt");
+    const second = manager.startTask({ prompt: "two" }).id;
+    const third = manager.startTask({ prompt: "three" }).id;
+    const started = Date.now();
+    const waiting = manager.getTask(third, 5);
+    await sleep(20);
+    await manager.closeTask(first);
+    const current = await waiting;
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(current?.queuePosition).toBe(0);
+    expect(second).toBeTruthy();
+  } finally {
+    await manager.shutdown();
+  }
+});
+
 test("shutdown closes every task, removes their session files, and rejects new starts", async () => {
   const { id: t1, fake } = await startRunning("one");
   const t2 = (await startRunning("two")).id;

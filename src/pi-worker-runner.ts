@@ -26,6 +26,7 @@ export interface PiRunnerOptions {
   startupTimeoutMs?: number;
   closeGraceMs?: number;
   commandTimeoutMs?: number;
+  rpcDialogs?: boolean;
 }
 
 const DEFAULT_STARTUP_TIMEOUT_MS = 15_000;
@@ -46,6 +47,7 @@ export function buildPiArgs(options: {
   sessionId: string;
   extensionPaths?: string[];
   exclusiveExtensions?: boolean;
+  rpcDialogs?: boolean;
 }): string[] {
   return [
     "--mode",
@@ -56,6 +58,7 @@ export function buildPiArgs(options: {
     options.sessionId,
     ...(options.exclusiveExtensions ? ["--no-extensions"] : []),
     ...(options.extensionPaths ?? []).flatMap((path) => ["--extension", path]),
+    ...(options.rpcDialogs ? ["--rpc-dialogs"] : []),
   ];
 }
 
@@ -187,6 +190,7 @@ class RealPiWorker implements PiWorker {
         sessionId: randomUUID(),
         extensionPaths: runnerOptions.extensionPaths,
         exclusiveExtensions: runnerOptions.exclusiveExtensions,
+        rpcDialogs: runnerOptions.rpcDialogs,
       }),
       cwd: startOptions.cwd,
       onEvent: (record) => this.handleEvent(record),

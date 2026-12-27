@@ -217,6 +217,7 @@ function startRun(message, replyText) {
       const child = spawn("sleep", ["600"], { stdio: "ignore" });
       if (sessionDir)
         writeFileSync(join(sessionDir, "childpid"), String(child.pid));
+      process.stderr.write(`childpid:${child.pid}\n`);
       reply("spawned");
       return;
     }
@@ -226,6 +227,7 @@ function startRun(message, replyText) {
       });
       if (sessionDir)
         writeFileSync(join(sessionDir, "childpid"), String(child.pid));
+      process.stderr.write(`childpid:${child.pid}\n`);
       reply("spawned");
       return;
     }
@@ -233,6 +235,9 @@ function startRun(message, replyText) {
       assistantEnd("first");
       assistantEnd("final");
       settle(false);
+      return;
+    case "/argv":
+      reply(JSON.stringify(argv));
       return;
     default:
       later(10, () => reply(`echo: ${message}`));
