@@ -445,11 +445,8 @@ export class TaskManager {
     record.phase = "starting";
     this.liveCount += 1;
     this.touch(record);
-    this.emit({
-      type: "task_started",
-      taskId: record.id,
-      at: record.updatedAt,
-    });
+    // Register the launch under the task lock before emitting: a task_started
+    // listener that closes or stops the task must run after the worker exists.
     void this.runExclusive(record.id, async () => {
       try {
         record.sessionDir = await mkdtemp(join(tmpdir(), "pi-mcp-session-"));
@@ -470,6 +467,11 @@ export class TaskManager {
       } catch (error) {
         this.failRecord(record, `launch failed: ${errorText(error)}`);
       }
+    });
+    this.emit({
+      type: "task_started",
+      taskId: record.id,
+      at: record.updatedAt,
     });
   }
 
