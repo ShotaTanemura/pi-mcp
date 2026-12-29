@@ -975,6 +975,33 @@ test("closing a running task wakes queued waiters when their position moves", as
   }
 });
 
+test("a task_started listener that closes the task runs after launch", async () => {
+  const workers: FakeWorker[] = [];
+  const factory: PiWorkerFactory = (options) => {
+    const worker = new FakeWorker(options.events);
+    workers.push(worker);
+    return worker;
+  };
+  const manager = new TaskManager({ maxWorkers: 1, runnerFactory: factory });
+  try {
+    const closings: Promise<TaskStatus | null>[] = [];
+    manager.subscribe((event) => {
+      if (event.type === "task_started")
+        closings.push(manager.closeTask(event.taskId));
+    });
+    manager.startTask({ prompt: "one" });
+    await Promise.all(closings);
+    expect(workers[0]?.promptCalls.map((call) => call.message)).toEqual([
+      "one",
+    ]);
+    expect(workers[0]?.closeCalls).toBe(1);
+    expect(manager.listTasks()).toHaveLength(0);
+    expect(manager.startTask({ prompt: "two" }).status.state).toBe("running");
+  } finally {
+    await manager.shutdown();
+  }
+});
+
 test("shutdown closes every task, removes their session files, and rejects new starts", async () => {
   const { id: t1, fake } = await startRunning("one");
   const t2 = (await startRunning("two")).id;
