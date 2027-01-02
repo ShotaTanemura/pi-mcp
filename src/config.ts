@@ -1,5 +1,5 @@
 import { realpathSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
 import { errorText } from "./domain.js";
@@ -31,6 +31,14 @@ Options:
   --rpc-dialogs              Pass --rpc-dialogs to Pi for RPC plan approval
   --help                     Show this help
 `;
+
+// Workers spawn with a task cwd inside the workspace root, so a relative executable path
+// would be resolved against each task's directory instead of the server's. Bare command
+// names stay unresolved so Pi keeps resolving them through PATH.
+function resolveExecutable(value: string): string {
+  if (value.includes("/") || value.includes(sep)) return resolve(value);
+  return value;
+}
 
 function parsePositiveInteger(value: string, flag: string): number {
   if (!/^[1-9]\d*$/.test(value)) {
@@ -79,10 +87,11 @@ export function parseConfig(argv: string[]): ServerConfig {
     parsed.values["max-workers"] !== undefined
       ? parsePositiveInteger(parsed.values["max-workers"], "--max-workers")
       : 4;
-  const piExecutable = parsed.values.pi ?? "pi";
-  if (piExecutable.length === 0) {
+  const piArg = parsed.values.pi ?? "pi";
+  if (piArg.length === 0) {
     throw new ConfigError("--pi must not be empty");
   }
+  const piExecutable = resolveExecutable(piArg);
   const extensionPaths = (parsed.values.extension ?? []).map((path) => {
     if (path.trim().length === 0) {
       throw new ConfigError("--extension must not be empty");
