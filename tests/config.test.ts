@@ -112,6 +112,21 @@ test("parseConfig rejects missing or invalid values", () => {
   }
 });
 
+test("parseConfig resolves a relative --pi path against the server directory", () => {
+  const root = tempRoot();
+  try {
+    expect(parseConfig(["--root", root, "--pi", "./bin/pi"]).piExecutable).toBe(
+      join(process.cwd(), "bin/pi"),
+    );
+    expect(
+      parseConfig(["--root", root, "--pi", "../tools/pi"]).piExecutable,
+    ).toBe(join(process.cwd(), "..", "tools/pi"));
+    expect(parseConfig(["--root", root, "--pi", "pi"]).piExecutable).toBe("pi");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("resolveTaskCwd stays inside the root and rejects escapes", async () => {
   const root = tempRoot();
   const outside = tempRoot();
